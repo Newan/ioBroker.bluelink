@@ -100,7 +100,14 @@ Since Hyundai and Kia permanently disabled the legacy European OAuth login endpo
 | `control.clima.stop` | `boolean` (`button`) | Stops pre-conditioning (climate control). |
 | `control.clima.set.airTemp` | `number` (`indicator`) | Target cabin temperature in °C (default: `18`). |
 | `control.clima.set.defrost` | `boolean` (`state`) | Enables front windshield defrost during pre-conditioning. |
-| `control.clima.set.heating` | `number` (`state`) | Enables steering wheel / rear window heating (`1` = on, `0` = off). |
+| `control.clima.set.heating` | `number` (`state`) | Legacy combined heating toggle (`1` = on, `0` = off). |
+| `control.clima.set.sideRearMirrorHeating` | `boolean` (`switch`) | Enables side mirror and rear window heating (`true` / `false`). |
+| `control.clima.set.steeringWheelHeating` | `number` (`level`) | Steering wheel heating level (`0` = Off, `1` = Low, `2` = High). |
+| `control.clima.set.driverSeatClimate` | `number` (`level`) | Driver seat heating/ventilation (`0` = Off, `3..5` = Cool, `6..8` = Heat). |
+| `control.clima.set.passengerSeatClimate` | `number` (`level`) | Passenger seat heating/ventilation (`0` = Off, `3..5` = Cool, `6..8` = Heat). |
+| `control.clima.set.rearLeftSeatClimate` | `number` (`level`) | Rear left seat heating/ventilation (`0` = Off, `3..5` = Cool, `6..8` = Heat). |
+| `control.clima.set.rearRightSeatClimate` | `number` (`level`) | Rear right seat heating/ventilation (`0` = Off, `3..5` = Cool, `6..8` = Heat). |
+| `control.clima.set.duration` | `number` (`level.timer`) | Climate control duration in minutes (`1..30`, default: `10`). |
 | `control.force_refresh_from_server` | `boolean` (`button`) | Fetches the latest cached status from the Hyundai/Kia cloud server (**does not wake up the car**). |
 | `control.force_refresh_from_car` | `boolean` (`button`) | Wakes up the vehicle via mobile network to query live status and GPS (**uses 12V battery**). |
 | `control.force_location` | `boolean` (`button`) | Requests a live GPS position update directly from the vehicle. |
@@ -135,6 +142,10 @@ Since Hyundai and Kia permanently disabled the legacy European OAuth login endpo
 ---
 
 ## Changelog
+
+### **WORK IN PROGRESS**
+* (meistermopper) Add CCS2 & legacy climate controls (mirror/rear, steering wheel, seats, duration)
+
 ### 3.1.37 (2026-11-06)
 * (meistermopper) Fall back to in-memory full CCI login when runtime CCI token refresh fails (`HTTP 401 code 9030 jwt-expired / Token expired`)
 * (meistermopper) Remove obsolete manual Refresh Token / Fallback section from Admin UI and documentation since OneApp/CCI authentication is fully automatic
