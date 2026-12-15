@@ -91,7 +91,14 @@ Da Hyundai und Kia den alten europäischen OAuth-Endpunkt dauerhaft abgeschaltet
 | `control.clima.stop` | `boolean` (`button`) | Vorklimatisierung stoppen. |
 | `control.clima.set.airTemp` | `number` (`indicator`) | Ziel-Innenraumtemperatur in °C (Standard: `18`). |
 | `control.clima.set.defrost` | `boolean` (`state`) | Frontscheiben-Defrost bei der Vorklimatisierung aktivieren. |
-| `control.clima.set.heating` | `number` (`state`) | Lenkrad- und Heckscheibenheizung aktivieren (`1` = ein, `0` = aus). |
+| `control.clima.set.heating` | `number` (`state`) | Legacy-Sammelschalter für Heizung (`1` = ein, `0` = aus). |
+| `control.clima.set.sideRearMirrorHeating` | `boolean` (`switch`) | Außenspiegel- und Heckscheibenheizung aktivieren (`true` / `false`). |
+| `control.clima.set.steeringWheelHeating` | `number` (`level`) | Lenkradheizung (`0` = Aus, `1` = Stufe 1 / Niedrig, `2` = Stufe 2 / Hoch). |
+| `control.clima.set.driverSeatClimate` | `number` (`level`) | Fahrersitz Heizung/Lüftung (`0` = Aus, `3..5` = Lüftung, `6..8` = Heizung). |
+| `control.clima.set.passengerSeatClimate` | `number` (`level`) | Beifahrersitz Heizung/Lüftung (`0` = Aus, `3..5` = Lüftung, `6..8` = Heizung). |
+| `control.clima.set.rearLeftSeatClimate` | `number` (`level`) | Rücksitz links Heizung/Lüftung (`0` = Aus, `3..5` = Lüftung, `6..8` = Heizung). |
+| `control.clima.set.rearRightSeatClimate` | `number` (`level`) | Rücksitz rechts Heizung/Lüftung (`0` = Aus, `3..5` = Lüftung, `6..8` = Heizung). |
+| `control.clima.set.duration` | `number` (`level.timer`) | Laufzeit der Vorklimatisierung in Minuten (`1..30`, Standard: `10`). |
 | `control.force_refresh_from_server` | `boolean` (`button`) | Ruft den letzten bekannten Status vom Hyundai/Kia-Server ab (**weckt das Auto nicht auf**). |
 | `control.force_refresh_from_car` | `boolean` (`button`) | Weckt das Fahrzeug per Mobilfunk auf und fragt Live-Status + GPS direkt vom Auto ab (**belastet die 12V-Batterie**). |
 | `control.force_location` | `boolean` (`button`) | Fragt den aktuellen Live-GPS-Standort direkt vom Fahrzeug ab. |
@@ -128,6 +135,7 @@ Da Hyundai und Kia den alten europäischen OAuth-Endpunkt dauerhaft abgeschaltet
 ## Changelog
 
 ### **WORK IN PROGRESS**
+* (meistermopper) CCS2- & Legacy-Klimasteuerung erweitert (Spiegel/Heck, Lenkrad, Sitze, Dauer)
 * (meistermopper) Automatischer In-Memory-Fallback auf vollständigen CCI-Login ergänzt, falls der Token-Refresh im laufenden Betrieb mit `HTTP 401 (code 9030: jwt-expired / Token expired)` fehlschlägt.
 * (meistermopper) Veralteten Bereich „Fallback / Refresh Token“ aus der Admin-UI (jsonConfig) und Dokumentation entfernt, da die OneApp/CCI-Authentifizierung vollständig automatisch erfolgt.
 * (meistermopper) Ausführliche deutsche und englische Dokumentation zur automatischen OneApp/CCI-Authentifizierung, Konfiguration und Datenpunkten ergänzt.

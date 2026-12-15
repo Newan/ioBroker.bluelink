@@ -266,25 +266,7 @@ class Bluelink extends utils.Adapter {
                     case 'start':
                         this.log.info('Starting clima for vehicle');
                         try {
-                            const airTempC = await this.getStateAsync(`${vin}.control.clima.set.airTemp`);
-                            const defrost = await this.getStateAsync(`${vin}.control.clima.set.defrost`);
-                            const heating = await this.getStateAsync(`${vin}.control.clima.set.heating`);
-
-                            if (!airTempC || !defrost || !heating) {
-                                this.log.error('start: Clima-States nicht gefunden – Befehl abgebrochen');
-                                break;
-                            }
-
-                            response = await vehicle.start({
-                                airCtrl: true,
-                                hvacType: 0,
-                                igniOnDuration: 10,
-                                temperature: airTempC.val,
-                                defrost: defrost.val,
-                                heating1: heating.val,
-                                username: this.config.username,
-                                vin: vin,
-                            });
+                            response = await this.startClimate(vehicle, vin);
                             this.log.debug(JSON.stringify(response));
                         } catch (err) {
                             this.log.error(err instanceof Error ? err.message : String(err));
@@ -292,7 +274,7 @@ class Bluelink extends utils.Adapter {
                         break;
                     case 'stop':
                         this.log.info('Stop clima for vehicle');
-                        response = await vehicle.stop();
+                        response = await this.stopClimate(vehicle);
                         this.log.debug(JSON.stringify(response));
                         break;
                     case 'force_refresh_from_server':
@@ -1670,6 +1652,148 @@ class Bluelink extends utils.Adapter {
             return null;
         }
         return tempRange[tempIndex];
+    }
+
+    /**
+     * Converts a Celsius temperature (14..30 in 0.5 steps) to the EU legacy hex tempCode (e.g. 18 -> "08H").
+     *
+     * @param {number} celsius Target temperature in Celsius
+     * @returns {string} Hex tempCode for legacy /control/temperature endpoint
+     */
+    getTempcodeFromCelsius(celsius) {
+        const clamped = Math.min(30, Math.max(14, Math.round(Number(celsius) * 2) / 2));
+        const index = Math.round((clamped - 14) / 0.5);
+        return `${index.toString(16).toUpperCase().padStart(2, '0')}H`;
+    }
+
+    /**
+     * Starts remote climate control using either the CCS2 endpoint (/ccs2/control/temperature)
+     * or the legacy endpoint (/control/temperature), supporting seat, steering wheel, mirror/rear
+     * window heating, front defrost, and duration.
+     *
+     * @param {object} vehicle bluelinky EuropeanVehicle instance
+     * @param {string} vin Vehicle identification number
+     * @returns {Promise<string>} API response body
+     */
+    async startClimate(vehicle, vin) {
+        const [
+            airTempC,
+            defrost,
+            heating,
+            sideRearMirrorState,
+            steeringWheelState,
+            driverSeatState,
+            passengerSeatState,
+            rearLeftSeatState,
+            rearRightSeatState,
+            durationState,
+        ] = await Promise.all([
+            this.getStateAsync(`${vin}.control.clima.set.airTemp`),
+            this.getStateAsync(`${vin}.control.clima.set.defrost`),
+            this.getStateAsync(`${vin}.control.clima.set.heating`),
+            this.getStateAsync(`${vin}.control.clima.set.sideRearMirrorHeating`),
+            this.getStateAsync(`${vin}.control.clima.set.steeringWheelHeating`),
+            this.getStateAsync(`${vin}.control.clima.set.driverSeatClimate`),
+            this.getStateAsync(`${vin}.control.clima.set.passengerSeatClimate`),
+            this.getStateAsync(`${vin}.control.clima.set.rearLeftSeatClimate`),
+            this.getStateAsync(`${vin}.control.clima.set.rearRightSeatClimate`),
+            this.getStateAsync(`${vin}.control.clima.set.duration`),
+        ]);
+
+        if (!airTempC || !defrost || !heating) {
+            throw new Error('Required climate states (airTemp, defrost, heating) not found');
+        }
+
+        const temperature = Math.min(30, Math.max(14, Math.round((Number(airTempC.val) || 18) * 2) / 2));
+        const duration = Math.min(30, Math.max(1, Number(durationState && durationState.val) || 10));
+        const defrostVal = Boolean(defrost.val);
+        const heatingVal = Number(heating.val) || 0;
+        const sideRearMirror = Boolean(sideRearMirrorState && sideRearMirrorState.val) || [1, 2, 4].includes(heatingVal);
+        const rawSteering = Number(steeringWheelState && steeringWheelState.val) || 0;
+        const steeringWheel = Math.min(2, Math.max(0, rawSteering > 0 ? rawSteering : ([1, 3, 4].includes(heatingVal) ? 1 : 0)));
+        const parseSeat = st => {
+            const v = Number(st && st.val) || 0;
+            return v >= 0 && v <= 8 ? v : 0;
+        };
+        const driverSeat = parseSeat(driverSeatState);
+        const passengerSeat = parseSeat(passengerSeatState);
+        const rearLeftSeat = parseSeat(rearLeftSeatState);
+        const rearRightSeat = parseSeat(rearRightSeatState);
+
+        const httpService = await vehicle.controller.getVehicleHttpService();
+        const vehicleId = vehicle.vehicleConfig.id;
+
+        if (vehicle.vehicleConfig.ccuCCS2ProtocolSupport) {
+            const payload = {
+                command: 'start',
+                ignitionDuration: duration,
+                strgWhlHeating: steeringWheel,
+                hvacTempType: 1,
+                hvacTemp: temperature,
+                sideRearMirrorHeating: sideRearMirror ? 1 : 0,
+                drvSeatLoc: 'L',
+                seatClimateInfo: {
+                    drvSeatClimateState: driverSeat,
+                    psgSeatClimateState: passengerSeat,
+                    rrSeatClimateState: rearRightSeat,
+                    rlSeatClimateState: rearLeftSeat,
+                },
+                tempUnit: 'C',
+                windshieldFrontDefogState: defrostVal,
+            };
+            this.log.debug(`Sending POST /api/v2/spa/vehicles/${vehicleId}/ccs2/control/temperature: ${JSON.stringify(payload)}`);
+            const resp = await httpService.post(`/api/v2/spa/vehicles/${vehicleId}/ccs2/control/temperature`, { body: payload });
+            return resp.body;
+        }
+
+        const options = {
+            defrost: defrostVal,
+            heating1: heatingVal || (sideRearMirror || steeringWheel > 0 ? 1 : 0),
+            igniOnDuration: duration,
+        };
+        if (steeringWheel > 0) {
+            options.wheelHeating = steeringWheel;
+        }
+        if (sideRearMirror) {
+            options.sideRearMirrorHeating = 1;
+        }
+        if (driverSeat > 0 || passengerSeat > 0 || rearLeftSeat > 0 || rearRightSeat > 0) {
+            options.seatHeaterVentCMD = {
+                drvSeatOptCmd: driverSeat,
+                astSeatOptCmd: passengerSeat,
+                rlSeatOptCmd: rearLeftSeat,
+                rrSeatOptCmd: rearRightSeat,
+            };
+        }
+
+        const legacyPayload = {
+            action: 'start',
+            hvacType: 0,
+            options,
+            tempCode: this.getTempcodeFromCelsius(temperature),
+            unit: 'C',
+        };
+        this.log.debug(`Sending POST /api/v2/spa/vehicles/${vehicleId}/control/temperature: ${JSON.stringify(legacyPayload)}`);
+        const resp = await httpService.post(`/api/v2/spa/vehicles/${vehicleId}/control/temperature`, { body: legacyPayload });
+        return resp.body;
+    }
+
+    /**
+     * Stops remote climate control using either the CCS2 endpoint or legacy bluelinky stop().
+     *
+     * @param {object} vehicle bluelinky EuropeanVehicle instance
+     * @returns {Promise<string>} API response body
+     */
+    async stopClimate(vehicle) {
+        if (vehicle.vehicleConfig && vehicle.vehicleConfig.ccuCCS2ProtocolSupport) {
+            const httpService = await vehicle.controller.getVehicleHttpService();
+            const vehicleId = vehicle.vehicleConfig.id;
+            const payload = { command: 'stop' };
+            this.log.debug(`Sending POST /api/v2/spa/vehicles/${vehicleId}/ccs2/control/temperature: ${JSON.stringify(payload)}`);
+            const resp = await httpService.post(`/api/v2/spa/vehicles/${vehicleId}/ccs2/control/temperature`, { body: payload });
+            return resp.body;
+        }
+        return await vehicle.stop();
     }
 }
 
